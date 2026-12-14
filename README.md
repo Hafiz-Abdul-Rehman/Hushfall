@@ -19,3 +19,10 @@ Live, relaxing snowfall on your Mac desktop, with a small cast of hand-crafted f
 ```
 
 Development aids: `HUSHFALL_NOSLEEP=1` keeps the friends awake; `HUSHFALL_SNAPSHOT=/path/shot.png` saves frames of the snow layer.
+
+## Sound credits
+
+Both ambience loops are CC0 (public domain) from OpenGameArt, trimmed and crossfaded into seamless loops:
+
+- Wind: "Icy Heights" (`wind.ogg`) by Écrivain — https://opengameart.org/content/icy-heights
+- Fireplace: "Fireplace Sound loop" (`fire.wav`) by PagDev — https://opengameart.org/content/fireplace-sound-loop

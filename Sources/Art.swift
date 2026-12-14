@@ -636,9 +636,93 @@ enum Art {
         }
     }
 
+    /// A real-looking snowflake at desktop distance: a soft, fluffy clump of ice, not a perfect dot.
+    static func fluff(seed: UInt64) -> CGImage {
+        P.image(CGSize(width: 18, height: 18), scale: 2) { ctx in
+            var g = SeededRNG(seed)
+            P.soft(ctx, CGRect(x: 0, y: 0, width: 18, height: 18), P.c(0xdcebff, 0.28), hard: 0)
+            for _ in 0..<Int(g.range(3, 6.9)) {
+                let r = g.range(2.0, 3.4)
+                let cx = 9 + g.range(-2.6, 2.6), cy = 9 + g.range(-2.6, 2.6)
+                P.soft(ctx, CGRect(x: cx - r, y: cy - r, width: r * 2, height: r * 2), P.c(0xffffff, g.range(0.7, 0.95)), hard: 0.4)
+            }
+            P.soft(ctx, CGRect(x: 6.3, y: 6.3, width: 5.4, height: 5.4), P.c(0xffffff, 1), hard: 0.55)
+        }
+    }
+
+    /// An irregular, lumpy chunk of packed snow, for snow knocked off a window.
+    static func clump(seed: UInt64) -> CGImage {
+        P.image(CGSize(width: 20, height: 20), scale: 3) { ctx in
+            var g = SeededRNG(seed)
+            let body = CGMutablePath()
+            for _ in 0..<Int(g.range(4, 7.9)) {
+                let r = g.range(3.2, 5.4)
+                let cx = 10 + g.range(-3.6, 3.6), cy = 9.4 + g.range(-2.8, 2.8)
+                body.addEllipse(in: CGRect(x: cx - r, y: cy - r, width: r * 2, height: r * 2))
+            }
+            ctx.saveGState()
+            ctx.addPath(body)
+            ctx.clip()
+            ctx.drawRadialGradient(P.gradient([P.c(0xffffff), P.c(0xf1f6ff), P.c(0xbccde9)], [0, 0.5, 1]),
+                                   startCenter: CGPoint(x: 8, y: 12.5), startRadius: 0, endCenter: CGPoint(x: 10, y: 10), endRadius: 9.5,
+                                   options: [.drawsAfterEndLocation])
+            ctx.restoreGState()
+            P.soft(ctx, CGRect(x: 5.5, y: 10.5, width: 5, height: 3.6), P.c(0xffffff, 0.9), hard: 0.3)
+        }
+    }
+
+    /// The rolling snowball's body: soft white with little blue dimples that show it turning.
+    static func rollBody() -> CGImage {
+        P.image(CGSize(width: 64, height: 64), scale: 2) { ctx in
+            let r = CGRect(x: 1, y: 1, width: 62, height: 62)
+            let p = P.fuzzy(r, bumps: 14, depth: 2.2, seed: 41)
+            ctx.addPath(p)
+            ctx.setFillColor(P.c(0xf7faff))
+            ctx.fillPath()
+            var g = SeededRNG(77)
+            ctx.saveGState()
+            ctx.addPath(p)
+            ctx.clip()
+            for _ in 0..<26 {
+                let a = g.range(0, 6.28), d = sqrt(g.unit()) * 26
+                let s = g.range(2.5, 6.5)
+                P.soft(ctx, CGRect(x: 32 + cos(a) * d - s, y: 32 + sin(a) * d - s, width: s * 2, height: s * 1.6),
+                       P.c(0xb9cbea, g.range(0.25, 0.5)), hard: 0.2)
+            }
+            for _ in 0..<14 {
+                let a = g.range(0, 6.28), d = sqrt(g.unit()) * 26
+                let s = g.range(1.5, 3.5)
+                P.soft(ctx, CGRect(x: 32 + cos(a) * d - s, y: 32 + sin(a) * d - s, width: s * 2, height: s * 2), P.c(0xffffff, 0.9), hard: 0.4)
+            }
+            ctx.restoreGState()
+        }
+    }
+
+    /// Light that stays put while the snowball turns underneath: shading, rim light and a soft highlight.
+    static func rollShade() -> CGImage {
+        P.image(CGSize(width: 64, height: 64), scale: 2) { ctx in
+            ctx.saveGState()
+            ctx.addEllipse(in: CGRect(x: 1, y: 1, width: 62, height: 62))
+            ctx.clip()
+            ctx.drawRadialGradient(P.gradient([P.c(0xffffff, 0), P.c(0xdce6f8, 0.15), P.c(0x8ea6d2, 0.7)], [0, 0.55, 1]),
+                                   startCenter: CGPoint(x: 24, y: 42), startRadius: 0, endCenter: CGPoint(x: 30, y: 34), endRadius: 36,
+                                   options: [.drawsAfterEndLocation])
+            ctx.restoreGState()
+            // cool bounce light along the bottom edge
+            ctx.saveGState()
+            ctx.addEllipse(in: CGRect(x: 1, y: 1, width: 62, height: 62))
+            ctx.addEllipse(in: CGRect(x: 5, y: 6, width: 54, height: 58))
+            ctx.clip(using: .evenOdd)
+            ctx.setFillColor(P.c(0xc4e2ff, 0.55))
+            ctx.fill(CGRect(x: 0, y: 0, width: 64, height: 26))
+            ctx.restoreGState()
+            P.soft(ctx, CGRect(x: 13, y: 36, width: 20, height: 15), P.c(0xffffff, 0.85), hard: 0.25)
+        }
+    }
+
     static func bokeh() -> CGImage {
         P.image(CGSize(width: 24, height: 24), scale: 2) { ctx in
-            P.soft(ctx, CGRect(x: 0, y: 0, width: 24, height: 24), P.c(0xf4f9ff, 0.85), hard: 0.62)
+            P.soft(ctx, CGRect(x: 0, y: 0, width: 24, height: 24), P.c(0xf4f9ff, 0.8), hard: 0.35)
         }
     }
 }

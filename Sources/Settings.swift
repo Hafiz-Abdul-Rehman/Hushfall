@@ -31,6 +31,10 @@ final class SnowSettings: ObservableObject {
     @Published var showPebble: Bool { didSet { save("showPebble", showPebble) } }
     @Published var showPuff: Bool { didSet { save("showPuff", showPuff) } }
     @Published var friendSize: Double { didSet { save("friendSize", friendSize) } }
+    @Published var fireplace: Bool { didSet { save("fireplace", fireplace) } }
+    @Published var frost: Bool { didSet { save("frost", frost) } }          // desktop icons freeze over
+    @Published var frostDock: Bool { didSet { save("frostDock", frostDock) } } // the Dock pill freezes over
+    @Published var dockSnow: Bool { didSet { save("dockSnow", dockSnow) } }   // snow piles on top of the Dock
     @Published var fights: Bool { didSet { save("fights", fights) } }
     @Published var sound: Bool { didSet { save("sound", sound) } }
     @Published var volume: Double { didSet { save("volume", volume) } }
@@ -53,8 +57,17 @@ final class SnowSettings: ObservableObject {
         showButton = flag("showButton", true)
         showPebble = flag("showPebble", true)
         showPuff = flag("showPuff", true)
-        friendSize = dbl("friendSize", 1.15)
+        var fs = dbl("friendSize", 1.4)
+        if SnowSettings.d.object(forKey: "v12") == nil {
+            SnowSettings.d.set(true, forKey: "v12")
+            fs = max(fs, 1.4)
+        }
+        friendSize = fs
         fights = flag("fights", true)
+        frost = flag("frost", true)
+        frostDock = flag("frostDock", true)
+        dockSnow = flag("dockSnow", true)
+        fireplace = flag("fireplace", true)
         sound = flag("sound", true)
         volume = dbl("volume", 0.3)
     }

@@ -26,6 +26,7 @@ done
 lipo -create "${BINS[@]}" -output "$BUNDLE/Contents/MacOS/$APP"
 rm -f "${BINS[@]}"
 cp Resources/Info.plist "$BUNDLE/Contents/Info.plist"
+cp Resources/Sounds/*.m4a "$BUNDLE/Contents/Resources/"
 
 echo "→ Painting the app icon"
 ICONSET="$BUILD/AppIcon.iconset"
@@ -34,7 +35,8 @@ rm -rf "$ICONSET"
 iconutil -c icns "$ICONSET" -o "$BUNDLE/Contents/Resources/AppIcon.icns"
 
 echo "→ Signing for this Mac"
-codesign --force --sign - "$BUNDLE"
+# a fixed designated requirement keeps macOS permissions (Accessibility) across rebuilds
+codesign --force --sign - --requirements '=designated => identifier "com.hushfall.app"' "$BUNDLE"
 
 if [[ " $* " == *" --no-install "* ]]; then echo "✓ $BUNDLE"; exit 0; fi
 

@@ -1,10 +1,12 @@
 import AVFoundation
 
-/// Soft winter wind, synthesized live (no audio files): filtered noise that swells with the gusts.
+/// The ambience: looped CC0 recordings of soft wind and a fireplace, with a synthesized wind as fallback.
 final class WindSound {
     private let engine = AVAudioEngine()
     private var source: AVAudioSourceNode!
     private var running = false
+    private var player: AVAudioPlayerNode?
+    private var fire: AVAudioPlayerNode?
 
     /// Set from the main thread; read on the audio thread. Plain floats are fine for a smooth ambience.
     var volume: Float = 0
@@ -31,18 +33,34 @@ final class WindSound {
                 let wl = self.white(), wr = self.white()
                 self.brownL = (self.brownL + 0.02 * wl) / 1.02
                 self.brownR = (self.brownR + 0.02 * wr) / 1.02
-                // a gentle airy layer whose brightness follows the gusts
-                let cut = 0.02 + 0.06 * self.gustNow
-                self.hissL += (wl - self.hissL) * cut
-                self.hissR += (wr - self.hissR) * cut
-                self.bodyL += (self.hissL - self.bodyL) * 0.25
-                self.bodyR += (self.hissR - self.bodyR) * 0.25
-                let amp = self.level * (0.35 + 0.65 * self.gustNow)
-                left[f] = (self.brownL * 2.6 + self.bodyL * 0.55) * amp
-                right[f] = (self.brownR * 2.6 + self.bodyR * 0.55) * amp
+                // only a soft, low hush: the brown noise is smoothed again so nothing hisses
+                let cut = 0.012 + 0.02 * self.gustNow
+                self.hissL += (self.brownL - self.hissL) * cut
+                self.hissR += (self.brownR - self.hissR) * cut
+                self.bodyL += (self.hissL - self.bodyL) * 0.08
+                self.bodyR += (self.hissR - self.bodyR) * 0.08
+                let amp = self.level * (0.45 + 0.55 * self.gustNow) * 9
+                left[f] = self.bodyL * amp
+                right[f] = self.bodyR * amp
             }
             return noErr
         }
+        // bundled CC0 recordings (OpenGameArt): a snowy wind bed and a soft fireplace, each looped seamlessly
+        func loop(_ name: String) -> AVAudioPlayerNode? {
+            guard let url = Bundle.main.url(forResource: name, withExtension: "m4a"),
+                  let file = try? AVAudioFile(forReading: url),
+                  let buf = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: AVAudioFrameCount(file.length)),
+                  (try? file.read(into: buf)) != nil else { return nil }
+            let p = AVAudioPlayerNode()
+            engine.attach(p)
+            engine.connect(p, to: engine.mainMixerNode, format: file.processingFormat)
+            p.scheduleBuffer(buf, at: nil, options: .loops)
+            p.volume = 0
+            return p
+        }
+        player = loop("ambience-wind")
+        fire = loop("ambience-fire")
+        if player != nil { return }
         engine.attach(source)
         engine.connect(source, to: engine.mainMixerNode, format: format)
     }
@@ -52,10 +70,13 @@ final class WindSound {
         return Float(rng) / Float(UInt32.max) * 2 - 1
     }
 
-    func set(on: Bool, volume v: Double) {
-        volume = on ? Float(v) * 0.9 : 0
+    func set(on: Bool, volume v: Double, fireplace: Bool = true) {
+        volume = on ? Float(v) * 0.7 : 0
+        player?.volume = on ? Float(v) * 0.9 : 0
+        fire?.volume = on && fireplace ? Float(v) * 0.6 : 0
         if on && !running {
             running = (try? engine.start()) != nil
+            if running { player?.play(); fire?.play() }
         } else if !on && running {
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
                 guard let self, self.volume == 0, self.running else { return }
