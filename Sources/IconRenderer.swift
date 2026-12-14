@@ -18,7 +18,7 @@ enum IconRenderer {
         return p
     }
 
-    private static func drift(_ pts: [CGPoint], down to: CGFloat) -> CGPath {
+    static func drift(_ pts: [CGPoint], down to: CGFloat) -> CGPath {
         let p = CGMutablePath()
         p.move(to: CGPoint(x: pts[0].x, y: to))
         p.addLine(to: pts[0])

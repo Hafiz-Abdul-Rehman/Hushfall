@@ -10,6 +10,10 @@ if args.count >= 3 && args[1] == "--render-sheet" {
     exit(0)
 }
 
+if args.count >= 3 && args[1] == "--render-dmg-art" {
+    DMGArt.render(to: args[2])
+    exit(0)
+}
 if args.count >= 3 && args[1] == "--render-toys" {
     // development aid: the three 3D characters side by side, large
     let imgs = Kind.allCases.map { Puppet(kind: $0).snapshot(side: 600) } + [Puppet(kind: .puff).snapshot(side: 600, happy: true)]
