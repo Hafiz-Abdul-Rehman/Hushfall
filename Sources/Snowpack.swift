@@ -8,6 +8,8 @@ struct WinInfo {
 
 /// Reads where the other apps' windows are. Window positions need no permission.
 enum WindowTracker {
+    static let queue = DispatchQueue(label: "hushfall.windows", qos: .userInteractive)
+
     static func visible(screenHeight H: CGFloat, ownPID: Int32) -> [WinInfo] {
         guard let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] else { return [] }
         var out: [WinInfo] = []
@@ -34,12 +36,15 @@ final class Pile {
     var h: [CGFloat]
     /// What is drawn and stood on: a soft, smoothed version of the raw snow, so it never looks jagged.
     private(set) var disp: [CGFloat]
-    let maxH: CGFloat
+    var maxH: CGFloat
     let isFloor: Bool
     let node = SKSpriteNode()
     private var shape: [CGFloat]      // smooth 0...1 profile: where drifts like to be taller
     var dirty = true
     var renderIn: CGFloat = 0
+    /// Snow and leaves are painted here, so a big drift never holds up the ones still falling.
+    static let brush = DispatchQueue(label: "hushfall.brush", qos: .userInitiated)
+    private var painting = false, edition = 0
     /// How far the image sits below the surface, tucked behind the window edge.
     static let tuck: CGFloat = 4
     /// Keep window snow inside the straight part of the title bar (macOS windows have rounded corners).
@@ -48,6 +53,10 @@ final class Pile {
     var inset: CGFloat = Pile.cornerInset
     /// Snow that drapes over a front edge (the Dock): a soft lip with little icicles.
     var lip = false
+    /// Autumn and spring: the real leaves lying here. Snow and puddles leave this empty.
+    private(set) var bed: LeafBed?
+    /// Winter: the snow lying here.
+    private(set) var snow: SnowField?
 
     init(id: UInt32, width: CGFloat, step: CGFloat, maxH: CGFloat, isFloor: Bool) {
         self.id = id
@@ -111,8 +120,8 @@ final class Pile {
     /// Rebuilds the soft surface: heavy smoothing for the ground, and for windows a blend
     /// toward a tidy rounded cushion so the cap always looks like a neat little pillow of snow.
     func updateDisplay() {
-        if isFloor {
-            disp = Pile.boxBlur(h, radius: 7, passes: 3)
+        if isFloor || bed != nil {
+            disp = Pile.boxBlur(h, radius: bed == nil ? 7 : 4, passes: bed == nil ? 3 : 2)
             return
         }
         let smooth = Pile.boxBlur(h, radius: 4, passes: 3)
@@ -125,7 +134,124 @@ final class Pile {
         disp = out
     }
 
+    // MARK: - Leaves
+
+    /// Turns this surface into leaf litter. The floor starts with a scatter that has already gathered in drifts.
+    func layLeaves(_ season: Season, scattered: Bool) {
+        bed?.node.removeFromParent()
+        let bed = LeafBed(season: season, width: width, maxH: maxH, isFloor: isFloor)
+        bed.node.position = CGPoint(x: 0, y: Pile.tuck)
+        node.addChild(bed.node)
+        node.texture = nil
+        node.size = .zero
+        node.isHidden = false
+        self.bed = bed
+        if heaps.isEmpty { heaps = Pile.makeHeaps(width, seed: UInt64(id) &+ 41, floor: isFloor) }
+        for i in h.indices { h[i] = 0 }
+        updateDisplay()
+        guard scattered else { return }
+        let art = LeafArt.of(season)
+        for _ in 0..<Int(width / 1.7) {
+            let x = CGFloat.random(in: 0...width)
+            guard CGFloat.random(in: 0...1) < 0.05 + pow(gather(at: x), 1.5) * 0.8 else { continue }
+            let lane = isFloor ? pow(CGFloat.random(in: 0...1), 1.2) : .random(in: 0...1), far = isFloor ? 1 - lane * 0.42 : 1
+            let i = art.pick()
+            var roll = isFloor ? CGFloat.random(in: 0.4...0.72) : .random(in: 0.4...0.95)
+            if Bool.random() { roll = -roll }
+            receive(RestingLeaf(x: x, y: height(at: x) + seat(lane), tilt: .random(in: -0.3...0.3), face: roll, spin: .random(in: -3.1...3.1),
+                                size: .random(in: art.pieces[i].size) * .random(in: 0.8...1) * far, art: i, lane: lane), build: 0.5)
+        }
+    }
+
+    /// The gust that clears a surface takes the loose leaves; the rest slide off after them.
+    func sweepLeaves(_ season: Season, toward dir: CGFloat) {
+        guard let old = bed?.node, let host = node.parent else { return }
+        old.removeFromParent()
+        old.position = CGPoint(x: node.position.x, y: node.position.y + Pile.tuck)
+        old.zPosition = node.zPosition
+        host.addChild(old)
+        let slide = SKAction.moveBy(x: dir * 90, y: 0, duration: 0.8)
+        slide.timingMode = .easeIn
+        old.run(.sequence([.group([slide, .fadeOut(withDuration: 0.8)]), .removeFromParent()]))
+        layLeaves(season, scattered: false)
+    }
+
+    /// Where wind leaves its heaps: against the ends of things, and in a few places along the way.
+    private var heaps: [(x: CGFloat, reach: CGFloat, height: CGFloat)] = []
+
+    private static func makeHeaps(_ w: CGFloat, seed: UInt64, floor: Bool) -> [(x: CGFloat, reach: CGFloat, height: CGFloat)] {
+        var g = SeededRNG(seed)
+        if floor {
+            return [(0, g.range(110, 170), 1), (w, g.range(120, 190), 1), (w * g.range(0.17, 0.26), g.range(40, 70), 0.5), (w * g.range(0.76, 0.84), g.range(40, 70), 0.42)]
+        }
+        let lee: CGFloat = g.range(0, 1) < 0.5 ? 0.05 : 0.95
+        var out = [(x: w * lee, reach: min(70, w * 0.13), height: CGFloat(1))]
+        for _ in 0..<max(1, Int(w / 420)) { out.append((w * g.range(0.18, 0.82), g.range(20, 38), g.range(0.35, 0.65))) }
+        return out
+    }
+
+    /// The Dock is an obstacle: leaves on the ground bank up against both of its ends.
+    func bank(against ends: [CGFloat]) {
+        guard isFloor else { return }
+        heaps = Pile.makeHeaps(width, seed: UInt64(id) &+ 41, floor: true).filter { h in !ends.contains { abs($0 - h.x) < 90 } } + ends.map { ($0, 64, 0.72) }
+    }
+
+    /// 0 where the wind sweeps the surface clean, 1 in the middle of a heap.
+    private func gather(at x: CGFloat) -> CGFloat {
+        min(1, heaps.reduce(0) { sum, h in let d = (x - h.x) / h.reach; return sum + h.height * exp(-d * d) })
+    }
+
+    func seat(_ lane: CGFloat) -> CGFloat { bed?.seat(lane) ?? 0 }
+
+    /// How high something resting at this depth sits above the bare surface.
+    func top(at x: CGFloat, lane: CGFloat) -> CGFloat { snow?.surface(at: x, lane: lane) ?? height(at: x) + seat(lane) }
+
+    /// The leaf that has to go when one more has landed where the wind allows only a few.
+    func giveWay(at x: CGFloat, build: CGFloat) -> RestingLeaf? {
+        guard let bed else { return nil }
+        let most = (isFloor ? 5 : 2) + pow(gather(at: x), 1.2) * (isFloor ? 44 : 24) * (0.4 + build * 1.2)
+        guard let leaf = bed.crowded(at: x, limit: Int(most)) else { return nil }
+        dirty = true
+        return leaf
+    }
+
+    func dropLeaves() {
+        snow?.node.removeFromParent()
+        snow = nil
+        guard let bed else { return }
+        bed.node.removeFromParent()
+        self.bed = nil
+        node.isHidden = true
+    }
+
+    /// A leaf came to rest: it takes up a little room, so the next one lies on top of it.
+    func receive(_ leaf: RestingLeaf, build: CGFloat) {
+        guard let bed else { return }
+        bed.add(leaf)
+        add(at: leaf.x, 3.6 * (0.35 + build) * leaf.size / 22, spread: leaf.size * 0.5)
+        updateDisplay()
+        dirty = true
+    }
+
+    /// Takes leaves off the top, and lowers the pile where they were.
+    func loosen(at x: CGFloat, y: CGFloat? = nil, radius: CGFloat, limit: Int) -> [RestingLeaf] {
+        guard let bed else { return [] }
+        let out = bed.take(near: x, y: y, radius: radius, limit: limit)
+        guard !out.isEmpty else { return out }
+        for leaf in out { _ = take(at: leaf.x, radius: leaf.size * 0.6, depth: 1.1) }
+        updateDisplay()
+        dirty = true
+        return out
+    }
+
     private func cap(_ i: Int) -> CGFloat {
+        if bed != nil {
+            // wind leaves some ground nearly bare and heaps the rest
+            let x = CGFloat(i) * step, drift = maxH * pow(gather(at: x), 1.3)
+            if isFloor { return drift }
+            let edge = min(x, width - x) - 6
+            return edge <= 0 ? 0 : drift * min(1, edge / 20)
+        }
         if isFloor { return maxH * (0.74 + 0.26 * shape[i]) }
         // a cushion: rounded ends, slightly fuller in the middle
         // stay off the window's rounded corners, then swell into a soft rounded cushion
@@ -158,7 +284,7 @@ final class Pile {
         guard wsum > 0 else { return }
         for j in lo...hi {
             let d = (CGFloat(j) - c) / r
-            h[j] = min(cap(j) * 1.25 + 2, h[j] + a / max(1, wsum * 0.5) * exp(-d * d))
+            h[j] = min(bed == nil ? cap(j) * 1.25 + 2 : max(h[j], cap(j)), h[j] + a / max(1, wsum * 0.5) * exp(-d * d))
         }
         dirty = true
     }
@@ -176,6 +302,11 @@ final class Pile {
             got += t * step
         }
         if got > 0 { dirty = true }
+        if let snow {
+            // a scoop leaves a hollow where it was taken, not a slot across the whole drift
+            snow.press(at: lx, lane: SnowField.lane, radius: radius * 0.8, depth: max(3, depth * 2.4))
+            for j in lo...hi { let d = (CGFloat(j) - c) / r; h[j] += min(h[j], depth * max(0, 1 - d * d)) * 0.7 }
+        }
         return got
     }
 
@@ -210,6 +341,11 @@ final class Pile {
     }
 
     func resize(_ w: CGFloat) {
+        edition += 1
+        renderIn = 0
+        bed?.resize(w)
+        snow?.node.removeFromParent()
+        snow = nil
         let old = h, oldStep = step
         width = w
         let n = Int(w / step) + 2
@@ -264,19 +400,76 @@ final class Pile {
         return b
     }
 
-    func render() {
+    private static func drawPuddle(in ctx: CGContext, points: [CGPoint], heights: [CGFloat], step: CGFloat, width: CGFloat, seed: UInt64, floor: Bool, top: CGFloat) {
+        let surface = Pile.surfacePath(points)
+        let body = Pile.bodyPath(surface, points, width: width, floor: floor)
+        var rng = SeededRNG(seed + 12)
+        ctx.saveGState()
+        ctx.addPath(body)
+        ctx.clip()
+        ctx.drawLinearGradient(Paint.gradient([Paint.c(0x376d9a, 0.65), Paint.c(0x82d7ef, 0.48),
+                                                Paint.c(0xd9ffff, 0.84)], [0, 0.77, 1]),
+                               start: .zero, end: CGPoint(x: 0, y: top + Pile.tuck), options: [.drawsAfterEndLocation])
+        for _ in 0..<Int(width / 22) {
+            let x = rng.range(0, width)
+            let y = Pile.tuck + heights[min(heights.count - 1, Int(x / step))] - rng.range(1, 5)
+            ctx.setFillColor(Paint.c(0xffffff, rng.range(0.26, 0.78)))
+            ctx.fillEllipse(in: CGRect(x: x, y: y, width: rng.range(3, 15), height: 0.85))
+        }
+        ctx.restoreGState()
+        ctx.addPath(surface)
+        ctx.setStrokeColor(Paint.c(0xd8faff, 0.88))
+        ctx.setLineWidth(1)
+        ctx.strokePath()
+    }
+
+    func render(season: Season = .winter) {
         dirty = false
+        if let bed {
+            updateDisplay()
+            if !bed.flush(surface: { self.height(at: $0) }) { dirty = true }
+            return
+        }
+        let previous = disp
         updateDisplay()
+        if season != .winter, !node.isHidden, previous.count == disp.count,
+           !disp.indices.contains(where: { abs(disp[$0] - previous[$0]) > 0.35 }) {
+            // Keep the displayed collision surface and its texture in sync until a visible change.
+            disp = previous
+            return
+        }
         let top = disp.max() ?? 0
-        guard top > 0.6 else { node.isHidden = true; return }
-        node.isHidden = false
-        let pad: CGFloat = 6
-        let below: CGFloat = lip ? 10 : 0
-        let H = ceil(top) + Pile.tuck + pad + below
+        guard top > 0.6 else {
+            node.isHidden = true
+            edition += 1
+            snow?.aim(at: disp, step: step)
+            snow?.jump()
+            return
+        }
+        if season == .winter {
+            let field = snow ?? {
+                let f = SnowField(width: width, isFloor: isFloor, lip: lip, seed: UInt64(id))
+                f.node.position.y = Pile.tuck
+                node.texture = nil
+                node.size = .zero
+                node.addChild(f.node)
+                snow = f
+                f.aim(at: disp, step: step)
+                if isFloor { f.jump() }
+                return f
+            }()
+            field.aim(at: disp, step: step)
+            node.isHidden = false
+            return
+        }
+        guard !painting else { dirty = true; return }
+        let H = ceil(top) + Pile.tuck + 12
         let size = CGSize(width: width, height: H)
-        let hs = disp, st = step, w = width, seed = UInt64(id), floor = isFloor, lip = lip
+        let hs = disp, st = step, w = width, seed = UInt64(id), floor = isFloor
+        painting = true
+        let mine = edition
+        Pile.brush.async { [weak self] in
         let img = Paint.image(size, scale: 2) { ctx in
-            ctx.translateBy(x: 0, y: below)
             let base = Pile.tuck
             var pts = hs.indices.map { CGPoint(x: min(w, CGFloat($0) * st), y: base + hs[$0]) }
             if !floor {
@@ -284,136 +477,20 @@ final class Pile {
                 pts = Array(pts[max(0, a - 1)...min(pts.count - 1, b + 1)])
             }
 
-            // back layer on the floor: a second row of bluish drifts peeking out behind, for depth
-            if floor {
-                let ph = CGFloat(seed % 97)
-                let back = hs.indices.map { i -> CGPoint in
-                    let x = CGFloat(i) * st
-                    let bump = 0.86 + 0.2 * sin(x / 47 + ph) * sin(x / 131 + ph * 0.3)
-                    return CGPoint(x: min(w, x), y: base + hs[i] * bump + min(3, hs[i] * 0.15))
-                }
-                let bs = Pile.surfacePath(back)
-                ctx.saveGState()
-                ctx.addPath(Pile.bodyPath(bs, back, width: w, floor: true))
-                ctx.setFillColor(Paint.c(0xd9e4f7))
-                ctx.fillPath()
-                ctx.restoreGState()
-                ctx.addPath(bs)
-                ctx.setStrokeColor(Paint.c(0xffffff, 0.8))
-                ctx.setLineWidth(1.4)
-                ctx.strokePath()
-            }
-
-            let surface = Pile.surfacePath(pts)
-            let body = Pile.bodyPath(surface, pts, width: w, floor: floor)
-
-            if lip, let a = hs.firstIndex(where: { $0 > 0.3 }), let b = hs.lastIndex(where: { $0 > 0.3 }), b > a + 2 {
-                // the lip: snow rolls over the edge in soft scallops, with a few glassy icicles
-                let x0 = CGFloat(a) * st, x1 = CGFloat(b) * st
-                let lipPath = CGMutablePath()
-                lipPath.move(to: CGPoint(x: x0, y: base + 1))
-                var x = x0
-                while x < x1 {
-                    let fade = min(1, min(x - x0, x1 - x) / 24)
-                    let d = (2.2 + 1.6 * abs(sin(x / 7.5 + CGFloat(seed % 5)))) * fade
-                    lipPath.addLine(to: CGPoint(x: x, y: base - d))
-                    x += 1.5
-                }
-                lipPath.addLine(to: CGPoint(x: x1, y: base + 1))
-                lipPath.closeSubpath()
-                ctx.saveGState()
-                ctx.setShadow(offset: CGSize(width: 0, height: -0.6), blur: 2.5, color: Paint.c(0x4d6aa8, 0.3))
-                ctx.addPath(lipPath)
-                ctx.setFillColor(Paint.c(0xf2f6ff))
-                ctx.fillPath()
-                ctx.restoreGState()
-                var g = SeededRNG(seed &+ 3)
-                var ix = x0 + 30
-                while ix < x1 - 30 {
-                    let len = g.range(3, 8), half = g.range(1.1, 1.9)
-                    let top = base - 2.5
-                    let p = CGMutablePath()
-                    p.move(to: CGPoint(x: ix - half, y: top))
-                    p.addQuadCurve(to: CGPoint(x: ix, y: top - len), control: CGPoint(x: ix - half * 0.3, y: top - len * 0.55))
-                    p.addQuadCurve(to: CGPoint(x: ix + half, y: top), control: CGPoint(x: ix + half * 0.3, y: top - len * 0.55))
-                    p.closeSubpath()
-                    ctx.addPath(p)
-                    ctx.setFillColor(Paint.c(0xdff1ff, 0.85))
-                    ctx.fillPath()
-                    ctx.move(to: CGPoint(x: ix - half * 0.3, y: top - 0.5)); ctx.addLine(to: CGPoint(x: ix - half * 0.1, y: top - len * 0.6))
-                    ctx.setStrokeColor(Paint.c(0xffffff, 0.9)); ctx.setLineWidth(0.5); ctx.strokePath()
-                    ix += g.range(26, 60)
-                }
-            }
-
-            // a soft cool shadow around the drift so it reads on bright wallpapers
-            ctx.saveGState()
-            ctx.setShadow(offset: CGSize(width: 0, height: -0.5), blur: 3.5, color: Paint.c(0x4d6aa8, 0.32))
-            ctx.addPath(body)
-            ctx.setFillColor(Paint.c(0xf4f8ff))
-            ctx.fillPath()
-            ctx.restoreGState()
-
-            ctx.saveGState()
-            ctx.addPath(body)
-            ctx.clip()
-            // body: bright on top, cooling to a soft periwinkle underneath
-            ctx.drawLinearGradient(Paint.gradient([Paint.c(0xffffff), Paint.c(0xf3f7ff), Paint.c(0xd3dff5)], [0, 0.5, 1]),
-                                   start: CGPoint(x: 0, y: base + top), end: CGPoint(x: 0, y: 0), options: [.drawsAfterEndLocation])
-            // under-crest shade gives every bump a rounded, pillowy volume
-            ctx.saveGState()
-            ctx.translateBy(x: 0, y: -min(5, top * 0.28))
-            ctx.addPath(surface)
-            ctx.setStrokeColor(Paint.c(0xb7c9ea, 0.45))
-            ctx.setLineWidth(min(6, max(2, top * 0.3)))
-            ctx.setLineCap(.round)
-            ctx.strokePath()
-            ctx.restoreGState()
-            // glossy rim right under the crest
-            ctx.saveGState()
-            ctx.translateBy(x: 0, y: -1.1)
-            ctx.addPath(surface)
-            ctx.setStrokeColor(Paint.c(0xffffff, 1))
-            ctx.setLineWidth(2.2)
-            ctx.setLineCap(.round)
-            ctx.strokePath()
-            ctx.restoreGState()
-            ctx.restoreGState()
-
-            // a whisper of an outline
-            ctx.addPath(surface)
-            ctx.setStrokeColor(Paint.c(0x9db2d8, 0.35))
-            ctx.setLineWidth(0.6)
-            ctx.strokePath()
-
-            // sparkles: a few tiny twinkling stars and glints
-            var g = SeededRNG(seed &+ 7)
-            for i in hs.indices where hs[i] > 3 {
-                let r = g.unit()
-                guard r < (floor ? 0.06 : 0.1) else { continue }
-                let x = CGFloat(i) * st + g.range(-1, 1)
-                let y = base + hs[i] - g.range(1.2, min(7, hs[i] * 0.6))
-                if g.unit() < 0.3 {
-                    let s = g.range(1.6, 2.6)
-                    let star = CGMutablePath()
-                    star.move(to: CGPoint(x: x, y: y + s))
-                    star.addQuadCurve(to: CGPoint(x: x + s, y: y), control: CGPoint(x: x, y: y))
-                    star.addQuadCurve(to: CGPoint(x: x, y: y - s), control: CGPoint(x: x, y: y))
-                    star.addQuadCurve(to: CGPoint(x: x - s, y: y), control: CGPoint(x: x, y: y))
-                    star.addQuadCurve(to: CGPoint(x: x, y: y + s), control: CGPoint(x: x, y: y))
-                    ctx.addPath(star)
-                    ctx.setFillColor(Paint.c(0xffffff))
-                    ctx.fillPath()
-                    Paint.soft(ctx, CGRect(x: x - s, y: y - s, width: s * 2, height: s * 2), Paint.c(0xb4dcff, 0.6), hard: 0.1)
-                } else {
-                    let s = g.range(0.5, 1.0)
-                    let col = g.unit() < 0.5 ? Paint.c(0xffffff, 1) : Paint.c(0xa8d4ff, 0.9)
-                    Paint.soft(ctx, CGRect(x: x - s, y: y - s, width: s * 2, height: s * 2), col, hard: 0.4)
-                }
+            Pile.drawPuddle(in: ctx, points: pts, heights: hs, step: st, width: w, seed: seed, floor: floor, top: top)
+        }
+        let texture = Paint.texture(img)
+        texture.preload {
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.painting = false
+                guard self.edition == mine else { self.dirty = true; return }
+                self.node.texture = texture
+                self.node.size = size
+                self.node.anchorPoint = .zero
+                self.node.isHidden = false
             }
         }
-        node.texture = Paint.texture(img)
-        node.size = size
-        node.anchorPoint = CGPoint(x: 0, y: below / max(1, H))
+        }
     }
 }

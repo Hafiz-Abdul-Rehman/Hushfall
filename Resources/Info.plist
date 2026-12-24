@@ -6,6 +6,7 @@
 	<key>CFBundleDisplayName</key><string>Hushfall</string>
 	<key>CFBundleExecutable</key><string>Hushfall</string>
 	<key>CFBundleIconFile</key><string>AppIcon</string>
+	<key>CFBundleIconName</key><string>AppIcon</string>
 	<key>CFBundleIdentifier</key><string>com.hushfall.app</string>
 	<key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
 	<key>CFBundleName</key><string>Hushfall</string>

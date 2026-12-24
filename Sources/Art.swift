@@ -1,12 +1,43 @@
 import AppKit
 
 enum Kind: String, CaseIterable {
-    case button, pebble, puff
+    case button, pebble, puff, maple, mochi
+    var height: CGFloat {
+        switch self {
+        case .button: return 71
+        case .pebble: return 48
+        case .puff: return 61
+        case .maple: return 56
+        case .mochi: return 55
+        }
+    }
+
+    var halfWidth: CGFloat { self == .pebble ? 23 : 20 }
+    var faceHeight: CGFloat {
+        switch self {
+        case .button: return 41
+        case .pebble: return 30
+        default: return 32
+        }
+    }
+
+    var talent: String {
+        switch self {
+        case .button: return "Mitten dance"
+        case .pebble: return "Belly slides"
+        case .puff: return "Bunny leaps"
+        case .maple: return "Tail spins"
+        case .mochi: return "Bear hugs"
+        }
+    }
+
     var title: String {
         switch self {
         case .button: return "Button"
         case .pebble: return "Pebble"
         case .puff: return "Puff"
+        case .maple: return "Maple"
+        case .mochi: return "Mochi"
         }
     }
 }
@@ -43,13 +74,7 @@ struct Rig {
     var eyeSleep: CGImage
     var dangles: [Dangle] = []
 
-    static func make(_ k: Kind) -> Rig {
-        switch k {
-        case .button: return Art.button()
-        case .pebble: return Art.pebble()
-        case .puff: return Art.puff()
-        }
-    }
+
 }
 
 enum Art {
@@ -71,7 +96,7 @@ enum Art {
     // MARK: - Shared pieces
 
     static func shadow(_ size: CGSize) -> CGImage {
-        P.image(size) { ctx in P.soft(ctx, CGRect(origin: .zero, size: size), P.c(0x0b1430, 0.3), hard: 0.2) }
+        P.image(size) { ctx in P.soft(ctx, CGRect(origin: .zero, size: size), P.c(0x1a2c68, 0.32), hard: 0.2) }
     }
 
     static func coal(_ ctx: CGContext, _ r: CGRect) {
@@ -642,11 +667,11 @@ enum Art {
             var g = SeededRNG(seed)
             P.soft(ctx, CGRect(x: 0, y: 0, width: 18, height: 18), P.c(0xdcebff, 0.28), hard: 0)
             for _ in 0..<Int(g.range(3, 6.9)) {
-                let r = g.range(2.0, 3.4)
-                let cx = 9 + g.range(-2.6, 2.6), cy = 9 + g.range(-2.6, 2.6)
-                P.soft(ctx, CGRect(x: cx - r, y: cy - r, width: r * 2, height: r * 2), P.c(0xffffff, g.range(0.7, 0.95)), hard: 0.4)
+                let r = g.range(2.4, 4.2)
+                let cx = 9 + g.range(-2, 2), cy = 9 + g.range(-2, 2)
+                P.soft(ctx, CGRect(x: cx - r, y: cy - r, width: r * 2, height: r * 2), P.c(0xffffff, g.range(0.45, 0.75)), hard: 0.12)
             }
-            P.soft(ctx, CGRect(x: 6.3, y: 6.3, width: 5.4, height: 5.4), P.c(0xffffff, 1), hard: 0.55)
+            P.soft(ctx, CGRect(x: 5.2, y: 5.2, width: 7.6, height: 7.6), P.c(0xffffff, 1), hard: 0.3)
         }
     }
 
@@ -668,55 +693,6 @@ enum Art {
                                    options: [.drawsAfterEndLocation])
             ctx.restoreGState()
             P.soft(ctx, CGRect(x: 5.5, y: 10.5, width: 5, height: 3.6), P.c(0xffffff, 0.9), hard: 0.3)
-        }
-    }
-
-    /// The rolling snowball's body: soft white with little blue dimples that show it turning.
-    static func rollBody() -> CGImage {
-        P.image(CGSize(width: 64, height: 64), scale: 2) { ctx in
-            let r = CGRect(x: 1, y: 1, width: 62, height: 62)
-            let p = P.fuzzy(r, bumps: 14, depth: 2.2, seed: 41)
-            ctx.addPath(p)
-            ctx.setFillColor(P.c(0xf7faff))
-            ctx.fillPath()
-            var g = SeededRNG(77)
-            ctx.saveGState()
-            ctx.addPath(p)
-            ctx.clip()
-            for _ in 0..<26 {
-                let a = g.range(0, 6.28), d = sqrt(g.unit()) * 26
-                let s = g.range(2.5, 6.5)
-                P.soft(ctx, CGRect(x: 32 + cos(a) * d - s, y: 32 + sin(a) * d - s, width: s * 2, height: s * 1.6),
-                       P.c(0xb9cbea, g.range(0.25, 0.5)), hard: 0.2)
-            }
-            for _ in 0..<14 {
-                let a = g.range(0, 6.28), d = sqrt(g.unit()) * 26
-                let s = g.range(1.5, 3.5)
-                P.soft(ctx, CGRect(x: 32 + cos(a) * d - s, y: 32 + sin(a) * d - s, width: s * 2, height: s * 2), P.c(0xffffff, 0.9), hard: 0.4)
-            }
-            ctx.restoreGState()
-        }
-    }
-
-    /// Light that stays put while the snowball turns underneath: shading, rim light and a soft highlight.
-    static func rollShade() -> CGImage {
-        P.image(CGSize(width: 64, height: 64), scale: 2) { ctx in
-            ctx.saveGState()
-            ctx.addEllipse(in: CGRect(x: 1, y: 1, width: 62, height: 62))
-            ctx.clip()
-            ctx.drawRadialGradient(P.gradient([P.c(0xffffff, 0), P.c(0xdce6f8, 0.15), P.c(0x8ea6d2, 0.7)], [0, 0.55, 1]),
-                                   startCenter: CGPoint(x: 24, y: 42), startRadius: 0, endCenter: CGPoint(x: 30, y: 34), endRadius: 36,
-                                   options: [.drawsAfterEndLocation])
-            ctx.restoreGState()
-            // cool bounce light along the bottom edge
-            ctx.saveGState()
-            ctx.addEllipse(in: CGRect(x: 1, y: 1, width: 62, height: 62))
-            ctx.addEllipse(in: CGRect(x: 5, y: 6, width: 54, height: 58))
-            ctx.clip(using: .evenOdd)
-            ctx.setFillColor(P.c(0xc4e2ff, 0.55))
-            ctx.fill(CGRect(x: 0, y: 0, width: 64, height: 26))
-            ctx.restoreGState()
-            P.soft(ctx, CGRect(x: 13, y: 36, width: 20, height: 15), P.c(0xffffff, 0.85), hard: 0.25)
         }
     }
 

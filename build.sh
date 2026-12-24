@@ -26,13 +26,12 @@ done
 lipo -create "${BINS[@]}" -output "$BUNDLE/Contents/MacOS/$APP"
 rm -f "${BINS[@]}"
 cp Resources/Info.plist "$BUNDLE/Contents/Info.plist"
-cp Resources/Sounds/*.m4a "$BUNDLE/Contents/Resources/"
+cp Resources/Sounds/*.m4a Resources/Fonts/SourGummy.ttf "$BUNDLE/Contents/Resources/"
+cp Resources/Fonts/OFL.txt "$BUNDLE/Contents/Resources/SourGummy-OFL.txt"
 
-echo "→ Painting the app icon"
-ICONSET="$BUILD/AppIcon.iconset"
-rm -rf "$ICONSET"
-"$BUNDLE/Contents/MacOS/$APP" --render-icon "$ICONSET"
-iconutil -c icns "$ICONSET" -o "$BUNDLE/Contents/Resources/AppIcon.icns"
+# Assets.car is the layered icon for macOS 26 and later, the icns is for older ones.
+# Both come from Resources/Icon/AppIcon.icon (Icon Composer).
+cp Resources/Icon/AppIcon.icns Resources/Icon/Assets.car "$BUNDLE/Contents/Resources/"
 
 echo "→ Signing for this Mac"
 # a fixed designated requirement keeps macOS permissions (Accessibility) across rebuilds

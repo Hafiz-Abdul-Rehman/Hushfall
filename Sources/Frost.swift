@@ -513,7 +513,11 @@ final class DockFrostScene: SKScene {
     }
     private let rim = SKSpriteNode(), ferns = SKSpriteNode()
     private var frostP: CGFloat = 0
+    /// Melting under the pointer, which is quick enough to need every frame.
+    private(set) var restless = false
     private var pillSize = CGSize.zero
+    /// Where the scene's zero is on the screen.
+    var origin = CGPoint.zero
     /// The Dock pill (scene coordinates), or nil when the Dock is hidden.
     var bar: CGRect? {
         didSet {
@@ -530,7 +534,7 @@ final class DockFrostScene: SKScene {
         }
     }
 
-    override func didMove(to view: SKView) {
+    func begin() {
         backgroundColor = .clear
         rim.zPosition = 1; ferns.zPosition = 2
         rim.alpha = 0; ferns.alpha = 0
@@ -540,17 +544,18 @@ final class DockFrostScene: SKScene {
     }
 
     override func update(_ currentTime: TimeInterval) {
-        let dt = CGFloat(last == 0 ? 1.0 / 30 : min(0.1, currentTime - last))
+        let dt = CGFloat(last == 0 ? 1.0 / 30 : min(0.2, currentTime - last))
         last = currentTime
         let m = NSEvent.mouseLocation
-        let o = view?.window?.frame.origin ?? .zero
+        let o = origin
         let c = CGPoint(x: m.x - o.x, y: m.y - o.y)
-        let on = SnowSettings.shared.frostDock && !SnowSettings.shared.paused
+        let on = SnowSettings.shared.season == .winter && SnowSettings.shared.frostDock && !SnowSettings.shared.paused
         ice.update(dt, cursor: c, enabled: on)
         // the Dock frosts over slowly; pointing at it melts the frost away (and it creeps back after)
         let over = bar?.insetBy(dx: -4, dy: -4).contains(c) ?? false
         if !on || over { frostP = max(0, frostP - dt * 2.2) } else { frostP = min(1, frostP + dt / 45) }
         func ramp(_ a: CGFloat, _ b: CGFloat) -> CGFloat { let t = max(0, min(1, (frostP - a) / (b - a))); return t * t * (3 - 2 * t) }
+        restless = over && frostP > 0
         rim.alpha += (ramp(0, 0.6) - rim.alpha) * min(1, dt * 8)
         ferns.alpha += (ramp(0.4, 1) - ferns.alpha) * min(1, dt * 8)
     }

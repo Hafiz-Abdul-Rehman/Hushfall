@@ -33,9 +33,9 @@ enum Compose {
         return NSImage(cgImage: img, size: NSSize(width: side, height: side))
     }
 
-    /// Writes a preview of the whole cast to a PNG (used while crafting the art).
+    /// Writes a preview of the original painted cast to a PNG (used while crafting the art).
     static func sheet(to path: String) {
-        let rigs = Kind.allCases.map { Rig.make($0) }
+        let rigs = [Art.button(), Art.pebble(), Art.puff()]
         let k: CGFloat = 5
         let img = Paint.image(CGSize(width: 640, height: 420), scale: 2) { ctx in
             ctx.drawLinearGradient(Paint.gradient([Paint.c(0x9fb8e8), Paint.c(0x2b3d72)], [0, 1]),

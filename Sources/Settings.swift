@@ -18,6 +18,9 @@ final class SnowSettings: ObservableObject {
     static let shared = SnowSettings()
     private static let d = UserDefaults.standard
 
+    @Published var season: Season { didSet { save("season", season.rawValue) } }
+    @Published var showMaple: Bool { didSet { save("showMaple", showMaple) } }
+    @Published var showMochi: Bool { didSet { save("showMochi", showMochi) } }
     @Published var paused: Bool { didSet { save("paused", paused) } }
     @Published var amount: Double { didSet { save("amount", amount) } }
     @Published var flakeSize: Double { didSet { save("flakeSize", flakeSize) } }
@@ -37,6 +40,10 @@ final class SnowSettings: ObservableObject {
     @Published var dockSnow: Bool { didSet { save("dockSnow", dockSnow) } }   // snow piles on top of the Dock
     @Published var fights: Bool { didSet { save("fights", fights) } }
     @Published var sound: Bool { didSet { save("sound", sound) } }
+    @Published var kiteUsed: Bool { didSet { if kiteUsed != oldValue { save("kiteUsed", kiteUsed) } } }
+    /// Thunder and lightning. Only rain has it.
+    @Published var storm: Bool { didSet { if storm != oldValue { save("storm", storm) } } }
+    @Published var lightning: Bool { didSet { save("lightning", lightning) } }
     @Published var volume: Double { didSet { save("volume", volume) } }
 
     /// Fired by "Sweep it all away".
@@ -45,6 +52,9 @@ final class SnowSettings: ObservableObject {
     private init() {
         func dbl(_ k: String, _ v: Double) -> Double { SnowSettings.d.object(forKey: k) as? Double ?? v }
         func flag(_ k: String, _ v: Bool) -> Bool { SnowSettings.d.object(forKey: k) as? Bool ?? v }
+        season = Season(rawValue: Self.d.string(forKey: "season") ?? "") ?? .winter
+        showMaple = flag("showMaple", true)
+        showMochi = flag("showMochi", true)
         paused = flag("paused", false)
         amount = dbl("amount", 0.45)
         flakeSize = dbl("flakeSize", 1.0)
@@ -70,6 +80,33 @@ final class SnowSettings: ObservableObject {
         fireplace = flag("fireplace", true)
         sound = flag("sound", true)
         volume = dbl("volume", 0.3)
+        storm = flag("storm", false)
+        lightning = flag("lightning", true)
+        kiteUsed = flag("kiteUsed", false)
+    }
+
+    /// The weather in words, as it is set right now.
+    var conditions: String {
+        let much: String
+        switch season {
+        case .winter: much = amount < 0.25 ? "A few flakes" : (amount < 0.65 ? "Steady snow" : "Heavy snow")
+        case .spring: much = amount < 0.25 ? "A few petals" : (amount < 0.65 ? "Drifting petals" : "Petals everywhere")
+        case .summer: much = amount < 0.25 ? "A few fireflies" : (amount < 0.65 ? "Fireflies at dusk" : "A sky of fireflies")
+        case .autumn: much = amount < 0.25 ? "A few leaves" : (amount < 0.65 ? "Falling leaves" : "Leaves everywhere")
+        case .rain: much = storm ? "Thunderstorm" : amount < 0.25 ? "Light drizzle" : (amount < 0.65 ? "Steady rain" : "Heavy rain")
+        }
+        if season == .rain && storm { return much + ", gusty wind" }
+        let w = abs(wind)
+        return much + (w < 0.05 ? ", still air" : (w < 0.4 ? ", light breeze" : (w < 0.75 ? ", windy" : ", strong wind")))
+    }
+
+    enum Rainfall: String, CaseIterable { case drizzle = "Drizzle", rain = "Rain", storm = "Storm" }
+    var rainfall: Rainfall {
+        get { storm ? .storm : (amount < 0.25 ? .drizzle : .rain) }
+        set {
+            storm = newValue == .storm
+            if newValue == .drizzle { amount = min(amount, 0.18) } else if newValue == .rain, amount < 0.25 { amount = 0.5 }
+        }
     }
 
     private func save(_ k: String, _ v: Any) { SnowSettings.d.set(v, forKey: k) }
@@ -79,6 +116,8 @@ final class SnowSettings: ObservableObject {
         case .button: return showButton
         case .pebble: return showPebble
         case .puff: return showPuff
+        case .maple: return showMaple
+        case .mochi: return showMochi
         }
     }
 
@@ -87,6 +126,8 @@ final class SnowSettings: ObservableObject {
         case .button: showButton.toggle()
         case .pebble: showPebble.toggle()
         case .puff: showPuff.toggle()
+        case .maple: showMaple.toggle()
+        case .mochi: showMochi.toggle()
         }
     }
 
