@@ -1,24 +1,30 @@
-# Hushfall
+<p align="center">
+  <img src="docs/icon.png" width="132" alt="Hushfall's icon: a sleeping snowman in a red knitted hat">
+</p>
 
-Weather for your Mac desktop, and five small friends who live in it.
+<h1 align="center">Hushfall</h1>
 
-![The Hushfall popover in winter, spring, summer, autumn and rain](docs/seasons.png)
+<p align="center">
+  Weather for your Mac desktop, and five small friends who live in it.
+</p>
 
-Hushfall sits in the menu bar and lets a season happen behind your work. Leaves drift down, catch on the top of a window, and pile up beside the Dock. Move that window and they slide off. It has no goals, streaks or notifications.
+<p align="center">
+  <a href="https://github.com/Hafiz-Abdul-Rehman/Hushfall/releases/latest"><img src="docs/download.png" height="52" alt="Download for Mac"></a>
+</p>
 
-## Install
+<p align="center">
+  <sub>Free. macOS 14 or later, Apple silicon and Intel.</sub>
+</p>
 
-1. Download `Hushfall-1.2.dmg` from [the latest release](https://github.com/Hafiz-Abdul-Rehman/Hushfall/releases/latest).
-2. Open it and drag Hushfall to Applications.
-3. Open Hushfall. It lives in the menu bar, not in the Dock.
+<p align="center">
+  <img src="docs/hero.webp" alt="A Mac window glowing like a house in the snow at dusk, with the five friends around it">
+</p>
 
-You need macOS 14 or later, on Apple silicon or Intel.
+Hushfall sits in the menu bar and lets a season happen behind your work. Snow settles on the top of a window. Leaves drift down and pile up beside the Dock. Move the window and they slide off. It has no goals, streaks or notifications.
 
-The app is not notarized by Apple, so macOS blocks it the first time. Go to System Settings, then Privacy & Security, scroll down and click **Open Anyway**. You only do this once.
+## Five seasons
 
-## The seasons
-
-Pick one by shaking its snow globe.
+![Winter, spring, summer, autumn and rain, each around a small lit window](docs/seasons.webp)
 
 - **Winter.** Snow settles on windows, the Dock and the ground. Your icons can frost over too.
 - **Spring.** Petals, lighter and slower than leaves.
@@ -26,11 +32,19 @@ Pick one by shaking its snow globe.
 - **Autumn.** Maple, oak and other leaves that rock, flip and glide on their way down, then gather in drifts.
 - **Rain.** Drops break on your windows and on the friends' heads. Water beads along the edges, runs together and drips. It comes as a drizzle, steady rain or a storm.
 
-Fly the kite in the popover to set the wind: sideways for direction, higher for more weather.
+## One small popover
+
+![The Hushfall popover in winter, in autumn and during a storm](docs/popover.webp)
+
+Click the menu bar icon and the whole app is in front of you.
+
+- Shake a snow globe to change the season.
+- Fly the kite to set the wind: sideways for direction, higher for more weather.
+- Click a friend to send it to sleep or bring it back out.
 
 ## The storm
 
-![Lightning over the hills while the friends stand in the rain](docs/storm.png)
+![The friends under a red umbrella while lightning strikes behind the trees](docs/storm.webp)
 
 Choose Storm at the top of the popover while it rains. The sky darkens over a few seconds and the rain starts to slant in the gusts. No two bolts look the same, and the farther away one is, the longer its thunder takes to reach you. When one strikes close by, the friends jump.
 
@@ -38,19 +52,9 @@ Press and hold on the bare desktop, then let go, to call lightning down to the p
 
 A strike never flashes more than twice. If you would rather have none at all, turn off **Lightning flashes** in Settings and keep the thunder.
 
-## The air
-
-Everything that falls rides on a small fluid simulation, so you can play with it:
-
-- Sweep the pointer through the snow to roll a snowball. Put one on top of another, or roll them into each other, and you have a snowman. Drag its head to take it apart. Tap it and it slumps into a heap.
-- Move the pointer across the desktop and the air follows. Snow and leaves curl into the wake and drift out of it.
-- Click the bare desktop for a puff. Click where snow or leaves are lying and they fly up.
-- Press and hold to wind up a whirl, then let go.
-- Drag a window and it pulls the air along with it.
-
 ## The snow
 
-![A line drawn in the snow, a rolled snowball and the friends' footprints](docs/snow.png)
+![Maple rolling a snowball beside a finished snowman](docs/snow.webp)
 
 Snow on the ground has depth, and it keeps the shape of whatever touched it.
 
@@ -62,7 +66,7 @@ New snow slowly fills it all in again.
 
 ## The friends
 
-![Button, Pebble, Puff, Maple and Mochi being petted](docs/friends.png)
+![Pebble, Button, Puff, Maple and Mochi in the autumn leaves](docs/friends.webp)
 
 Button the snowman, Pebble the penguin, Puff the bunny, Maple the fox and Mochi the bear walk along your windows and nap when things are quiet.
 
@@ -71,7 +75,23 @@ Button the snowman, Pebble the penguin, Puff the bunny, Maple the fox and Mochi 
 - Sometimes a leaf lands on a head and stays there for a while.
 - In winter they throw snowballs at each other. Click one to start a fight with it.
 
-Click a friend in the popover to send it to sleep or bring it back out.
+## The air
+
+Everything that falls rides on a small fluid simulation, so you can play with it:
+
+- Sweep the pointer through the snow to roll a snowball. Put one on top of another, or roll them into each other, and you have a snowman. Drag its head to take it apart. Tap it and it slumps into a heap.
+- Move the pointer across the desktop and the air follows. Snow and leaves curl into the wake and drift out of it.
+- Click the bare desktop for a puff. Click where snow or leaves are lying and they fly up.
+- Press and hold to wind up a whirl, then let go.
+- Drag a window and it pulls the air along with it.
+
+## Install
+
+1. Download `Hushfall-1.2.dmg` from [the latest release](https://github.com/Hafiz-Abdul-Rehman/Hushfall/releases/latest).
+2. Open it and drag Hushfall to Applications.
+3. Open Hushfall. It lives in the menu bar, not in the Dock.
+
+The app is not notarized by Apple, so macOS blocks it the first time. Go to System Settings, then Privacy & Security, scroll down and click **Open Anyway**. You only do this once.
 
 ## Build it
 
@@ -105,6 +125,8 @@ The app makes no network requests.
 ## How it is made
 
 Swift, with SpriteKit for the weather, SceneKit for the friends and SwiftUI for the popover. All the art is drawn in code, so there are no image files in the app apart from the icon. The icon and the installer's snow were rendered with a small path tracer, `tools/studio.swift`.
+
+The popover above is the real one. The other pictures are staged: they put the app's own 3D friends on little sets built in `tools/postcards.swift`.
 
 `Sources/Air.swift` is the wind, `Sources/Leaves.swift` has the leaf physics, `Sources/SnowField.swift` shapes and lights the snow, `Sources/Snowpack.swift` decides where things pile up, `Sources/Rain.swift` is the rain and its water, `Sources/Storm.swift` is the lightning, `Sources/RainSound.swift` makes the sound of rain and thunder, `Sources/Snowman.swift` is what happens when you stack two snowballs, `Sources/Canvas.swift` draws everything on the desktop, and `Sources/Critter.swift` is how the friends behave.
 
