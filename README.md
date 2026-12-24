@@ -13,7 +13,8 @@
 </p>
 
 <p align="center">
-  <sub>Free. macOS 14 or later, Apple silicon and Intel.</sub>
+  <sub>Free. macOS 14 or later, Apple silicon and Intel.</sub><br>
+  <a href="https://hushfall.web.app">Walk through the year at hushfall.web.app</a>
 </p>
 
 <p align="center">

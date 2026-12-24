@@ -238,6 +238,27 @@ final class Studio {
     }
 
     // MARK: The camera
+    /// With nothing behind it, for a picture that is laid over others. `tall` is how much of the set fits from top to bottom, seen from far away.
+    func cutout(_ W: Int, _ H: Int, shots: Int, tall: CGFloat? = nil) -> CGImage {
+        let r = SCNRenderer(device: Studio.device, options: nil); r.scene = scene; r.pointOfView = eye; scene.background.contents = NSColor.clear
+        eye.position = from; eye.look(at: at, up: V(0, 1, 0), localFront: V(0, 0, -1))
+        let axis = unit(at - from), right = unit(cross(axis, V(0, 1, 0))), up = cross(right, axis), d0 = at - from, gap = focus > 0 ? focus : sqrt(d0.x * d0.x + d0.y * d0.y + d0.z * d0.z)
+        let f = tall.map { 2 * gap / $0 } ?? 1 / tan(lens * .pi / 360), near: CGFloat = 20, far: CGFloat = 4000
+        var sum = [Float](repeating: 0, count: W * H * 4), px = [UInt8](repeating: 0, count: W * H * 4), rng = SeededRNG(5)
+        let ctx = CGContext(data: &px, width: W, height: H, bitsPerComponent: 8, bytesPerRow: W * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+        for i in 0..<shots { autoreleasepool {
+            let a = CGFloat(i) * 2.39996, d = sqrt((CGFloat(i) + 0.5) / CGFloat(shots)) * aperture, dx = cos(a) * d, dy = sin(a) * d
+            eye.position = from + right * dx + up * dy
+            var m = SCNMatrix4Identity; m.m11 = f * CGFloat(H) / CGFloat(W); m.m22 = f; m.m33 = -(far + near) / (far - near); m.m34 = -1; m.m43 = -2 * far * near / (far - near); m.m44 = 0
+            m.m31 = -m.m11 * dx / gap + (rng.unit() - 0.5) * 2 / CGFloat(W); m.m32 = -m.m22 * dy / gap + (rng.unit() - 0.5) * 2 / CGFloat(H); eye.camera!.projectionTransform = m
+            func aim(_ n: SCNNode, _ v: V) { n.position = at + v * 800; n.look(at: at, up: V(0.01, 1, 0.02), localFront: V(0, 0, -1)) }
+            aim(key, unit(unit(w.keyFrom) + V(rng.range(-0.07, 0.07), rng.range(-0.07, 0.07), 0))); let e = a + 1, high = 0.2 + 0.8 * ((CGFloat(i) * 0.61803).truncatingRemainder(dividingBy: 1)), flat = sqrt(1 - high * high); aim(dome, V(cos(e) * flat, high, sin(e) * flat * 0.8 + 0.3))
+            let shot = r.snapshot(atTime: 0, with: CGSize(width: W, height: H), antialiasingMode: .multisampling4X); guard let cg = shot.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return }
+            ctx.clear(CGRect(x: 0, y: 0, width: W, height: H)); ctx.draw(cg, in: CGRect(x: 0, y: 0, width: W, height: H)); for q in 0..<(W * H * 4) { sum[q] += Float(px[q]) }
+        } }
+        for q in 0..<(W * H) { let a = min(255, sum[q * 4 + 3] / Float(shots)); px[q * 4 + 3] = UInt8(a); for c in 0..<3 { px[q * 4 + c] = UInt8(min(a, sum[q * 4 + c] / Float(shots))) } }
+        return ctx.makeImage()!
+    }
     func shoot(_ name: String, bloom: CGFloat = 0.5, lift: CGFloat = 0.9, contrast: CGFloat = 0.75) {
         guard wanted.isEmpty || wanted.contains(name) else { return }
         let t0 = Date(), W = Int(size.width * quality), H = Int(size.height * quality), r = SCNRenderer(device: Studio.device, options: nil)
@@ -414,4 +435,112 @@ go("friends") {
     s.friend(.mochi, s.on(120, 24), scale: 1.12, turn: -0.35) { $0.eyes = .happy; $0.head = -0.08; $0.hug = 0.3 }
     s.from = V(0, 46, 400); s.clear = 190; leaves(s, .autumn, ground: 330, air: 110, size: 11...20, clear: 170); s.at = V(0, 48, 0); s.lens = 21; s.focus = 384; s.aperture = 7
     s.shoot("friends", bloom: 0.6, lift: 0.82)
+}
+
+// MARK: - The website: empty sets for every season, and the friends cut out in every direction they can look
+func write(_ i: CGImage, _ name: String) { try! NSBitmapImageRep(cgImage: i).representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: "\(folder)/\(name).png")); print(name, i.width, i.height) }
+extension Weather { static let night = Weather(sky: [0x0e1738, 0x1d2f63, 0x4a5a98, 0x8c86b8], fog: 0x4c5a94, key: 0xa9c0ff, keyLevel: 420, keyFrom: V(0.6, 0.8, 0.1), dome: 0x6d86dc, domeLevel: 520, ground: [0xdfe6ff], trees: [0x24505c, 0x2b5b62]) }
+func world(_ name: String, _ w: Weather, snow: Bool, _ dress: @escaping (Studio) -> Void) {
+    go("world-" + name) {
+        let s = Studio(w, CGSize(width: 2600, height: 1500), seed: 21); if ["winter", "summer", "night"].contains(name) { stars(s, name == "night" ? 260 : 130) }
+        s.ground(snow: snow); dress(s)
+        s.from = V(0, 66, 520); s.at = V(0, 112, 0); s.lens = 33; s.focus = 470; s.aperture = 6.5; s.shoot("world-" + name, bloom: 0.7)
+    }
+    go("near-" + name) {
+        let s = Studio(w, CGSize(width: 2600, height: 520), seed: 33); s.ground(snow: snow); s.scene.fogStartDistance = 9000; s.scene.fogEndDistance = 10000
+        s.scene.rootNode.childNodes.forEach { if $0.light != nil { $0.light!.intensity *= 0.72 } }
+        s.from = V(0, 27, 300); s.at = V(0, 33, 200); s.focus = 330; s.aperture = 5; s.lens = 17; write(s.cutout(2600, 520, shots: 40), "near-" + name)
+    }
+}
+func edges(_ s: Studio, _ tree: (CGFloat, CGFloat, CGFloat) -> Void) { for (x, z, h) in [(-330, -30, 235), (-262, -120, 190), (345, -50, 250), (270, -150, 200), (-420, -100, 260), (430, -130, 250)] as [(CGFloat, CGFloat, CGFloat)] { tree(x, z, h) } }
+world("winter", .winter, snow: true) { s in s.woods({ s.conifer($0, $1, $2, snow: true) }, count: 46, clear: 30); edges(s) { s.conifer($0, $1, $2, snow: true) } }
+world("spring", .spring, snow: false) { s in s.woods({ s.puffTree($0, $1, $2) }, count: 26); edges(s) { s.puffTree($0, $1, $2) }; leaves(s, .spring, ground: 240, air: 0, size: 5...10) }
+world("summer", .summer, snow: false) { s in s.woods({ s.puffTree($0, $1, $2) }, count: 26); edges(s) { s.puffTree($0, $1, $2) } }
+world("autumn", .autumn, snow: false) { s in s.woods({ s.puffTree($0, $1, $2) }, count: 26); edges(s) { s.puffTree($0, $1, $2) }; leaves(s, .autumn, ground: 300, air: 0, size: 10...19) }
+world("storm", .storm, snow: false) { s in s.woods({ s.conifer($0, $1, $2, snow: false) }, count: 46, clear: 30); edges(s) { s.conifer($0, $1, $2, snow: false) } }
+world("night", .night, snow: true) { s in s.woods({ s.conifer($0, $1, $2, snow: true) }, count: 46, clear: 30); edges(s) { s.conifer($0, $1, $2, snow: true) } }
+
+let booth = Weather(sky: [0, 0, 0, 0], fog: 0xffffff, key: 0xffe6cc, keyLevel: 720, keyFrom: V(-0.7, 0.75, 0.6), dome: 0xdfe6ff, domeLevel: 640, ground: [0], trees: [0])
+/// One sheet for each friend: 9 columns, left to right the way it looks. Rows: up, level, down, blinking, then moods.
+for k in Kind.allCases { go("friend-" + k.rawValue) {
+    let fw = 336, fh = 368, sheet = CGContext(data: nil, width: fw * 9, height: fh * 6, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+    let s = Studio(booth, CGSize(width: fw, height: fh)); s.scene.fogStartDistance = 9000; s.scene.fogEndDistance = 10000; s.from = V(0, 74, 700); s.at = V(0, 41, 0); s.aperture = 0
+    func put(_ col: Int, _ row: Int, _ set: (inout Pose) -> Void) {
+        let n = s.friend(k, V(0, 0, 0), turn: 0, set); sheet.draw(s.cutout(fw, fh, shots: 14, tall: 94), in: CGRect(x: col * fw, y: (5 - row) * fh, width: fw, height: fh)); n.removeFromParentNode() }
+    func gaze(_ c: Int, _ p: inout Pose, _ v: CGFloat = 0) { let g = CGFloat(c - 4) / 4; p.yaw = g * 0.40; p.headYaw = g * 0.20; p.look = g * 1.35; p.lookY = v * 1.5; p.headPitch = v * 0.2; p.facing = g < 0 ? -1 : 1; p.armF = 0.12; p.armB = 0.05 }
+    for c in 0..<9 {
+        for (row, v) in [(0, 1), (1, 0), (2, -1)] as [(Int, CGFloat)] { put(c, row) { gaze(c, &$0, v) } }
+        put(c, 3) { gaze(c, &$0); $0.eyes = .sleep }
+        put(c, 4) { gaze(c, &$0); $0.eyes = .happy; $0.mouth = .grin; $0.armF = 0.9; $0.armB = 0.5; $0.blush = 1 }
+    }
+    // moods: startled x3, asleep, dangling, then a wave
+    for c in 0..<3 { put(c, 5) { gaze(1 + c * 3, &$0, 0.5); $0.mouth = .open; $0.eyeSX = 1.1; $0.eyeSY = 1.14; $0.armF = 1.0; $0.armB = 0.9 } }
+    put(3, 5) { $0.eyes = .sleep; $0.mouth = .flat; $0.head = 0.16; $0.headPitch = -0.16; $0.blush = 0.9 }
+    put(4, 5) { $0.mouth = .open; $0.armF = 1.7; $0.armB = 1.6; $0.eyeSY = 1.08; $0.footL = -2; $0.footR = -1 }
+    for (i, a) in [0.9, 1.3, 1.7, 1.3].enumerated() { put(5 + i, 5) { gaze(4, &$0); $0.mouth = .grin; $0.armF = a; $0.head = 0.05 } }
+    write(sheet.makeImage()!, "friend-" + k.rawValue)
+} }
+go("umbrella") { let s = Studio(booth, CGSize(width: 900, height: 900)); s.scene.fogStartDistance = 9000; s.scene.fogEndDistance = 10000; umbrella(s, V(0, 60, 0), 60, 0xe2574c, tilt: 0); s.from = V(0, 62, 700); s.at = V(0, 46, 0); s.aperture = 0; write(s.cutout(900, 780, shots: 30, tall: 112), "umbrella") }
+go("leaves") {
+    for (name, art) in [("petals", LeafArt.spring), ("leaves", LeafArt.autumn)] as [(String, LeafArt)] {
+        let n = min(8, art.pieces.count), side = 96, c = CGContext(data: nil, width: side * n, height: side * 2, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!; c.interpolationQuality = .high
+        for i in 0..<n { c.draw(art.pieces[i].face, in: CGRect(x: i * side, y: side, width: side, height: side)); c.draw(art.pieces[i].back, in: CGRect(x: i * side, y: 0, width: side, height: side)) }
+        write(c.makeImage()!, name)
+    }
+}
+
+// MARK: - The website's opening: a snow globe on a shelf at night. The page itself is inside the glass.
+extension Weather { static let shelf = Weather(sky: [0, 0, 0, 0], fog: 0xffffff, key: 0xffc890, keyLevel: 900, keyFrom: V(-0.55, 0.75, 0.62), dome: 0x7d86e0, domeLevel: 430, ground: [0], trees: [0]) }
+func wood(_ tone: UInt32, _ size: CGSize, seed: UInt64) -> SCNMaterial {
+    var g = SeededRNG(seed); let m = Toy.mat(tone, .smooth, rim: 0.05)
+    m.diffuse.contents = Paint.image(size, scale: 1) { c in
+        c.setFillColor(Paint.c(tone)); c.fill(CGRect(origin: .zero, size: size))
+        for _ in 0..<520 {
+            let y = g.unit() * size.height, a = g.range(1, 7), k = g.range(0.002, 0.008), s = g.range(0, 6), dark = g.unit() < 0.6
+            c.setStrokeColor(Paint.c(dark ? 0x3a1c10 : 0xffcf98, g.range(0.03, 0.13))); c.setLineWidth(g.range(0.6, 3.2)); c.beginPath()
+            for x in stride(from: -10 as CGFloat, to: size.width + 10, by: 12) { let p = CGPoint(x: x, y: y + sin(x * k + s) * a + sin(x * k * 2.7 + s) * a * 0.3); if x < 0 { c.move(to: p) } else { c.addLine(to: p) } }
+            c.strokePath()
+        }
+    }
+    m.roughness.contents = 0.55; return m
+}
+func onShelf(_ W: Int, _ H: Int) -> Studio { let s = Studio(.shelf, CGSize(width: W, height: H), seed: 4); s.scene.fogStartDistance = 9000; s.scene.fogEndDistance = 10000; s.from = V(0, 118, 640); s.at = V(0, 62, 0); s.focus = 640; return s }
+for (name, W, H, tall) in [("globe-set", 2200, 1300, 240), ("globe-set-s", 900, 1700, 500)] as [(String, Int, Int, CGFloat)] { go(name) {
+    let s = onShelf(W, H); s.aperture = 13
+    let wall = Toy.mat(0x343062, .smooth, rim: 0); let p = SCNNode(geometry: SCNPlane(width: 3400, height: 1900)); p.geometry!.materials = [wall]; p.position = V(0, 300, -460); s.add(p)
+    let box = SCNBox(width: 1500, height: 16, length: 330, chamferRadius: 5); box.materials = [wood(0x9a5f3b, CGSize(width: 2200, height: 700), seed: 3)]; let b = SCNNode(geometry: box); b.position = V(0, -8, -70); s.add(b)
+    let tones: [UInt32] = [0x8fd0ff, 0xff9dbd, 0xffd84f, 0xff8b3d, 0x7f95ff, 0xc49bff]
+    for row in 0..<2 { for i in 0..<15 {
+        let x = CGFloat(i - 7) * 74 + CGFloat(row) * 31, sag = pow(CGFloat(i - 7) / 7, 2) * 60, m = SCNMaterial(); m.lightingModel = .constant; m.diffuse.contents = Toy.color(tones[(i + row * 2) % 6])
+        let n = SCNNode(geometry: SCNSphere(radius: 7.5)); n.geometry!.materials = [m]; n.castsShadow = false; n.position = V(x, (name == "globe-set" ? 126 : 178) + sag + CGFloat(row) * 74 + s.g.range(-9, 9), -330 - CGFloat(row) * 60); s.add(n) } }
+    // cocoa
+    let mug = SCNNode(); mug.position = V(103, 0, -8); let clay = Toy.mat(0xf6e9d6, .glossy, rim: 0.15), red = Toy.mat(0xd94f45, .knit, tile: CGSize(width: 9, height: 3), rim: 0.2)
+    mug.addChildNode(Toy.node(SCNCylinder(radius: 17, height: 33), clay, at: V(0, 16.5, 0))); mug.addChildNode(Toy.node(SCNCylinder(radius: 17.9, height: 17), red, at: V(0, 14, 0)))
+    mug.addChildNode(Toy.node(SCNTorus(ringRadius: 16.4, pipeRadius: 1.3), clay, at: V(0, 33, 0))); mug.addChildNode(Toy.node(SCNCylinder(radius: 15.4, height: 0.6), Toy.mat(0x5a2f1f, .glossy, rim: 0.05), at: V(0, 33, 0)))
+    let ear = Toy.node(SCNTorus(ringRadius: 9, pipeRadius: 2.6), clay, at: V(19, 18, 3)); ear.eulerAngles.x = .pi / 2; mug.addChildNode(ear)
+    for (x, z, t) in [(-5, 3, 0.3), (4, 6, 0.9), (2, -4, 0.1)] as [(CGFloat, CGFloat, CGFloat)] { let q = SCNBox(width: 7, height: 6, length: 7, chamferRadius: 2.2), n = Toy.node(q, Toy.mat(0xfff6ea, .fluffy), at: V(x, 35, z)); n.eulerAngles = SCNVector3(0.2, t * 3, 0.15); mug.addChildNode(n) }
+    s.add(mug); write(s.cutout(W, H, shots: 90, tall: tall), name)
+} }
+go("globe-base") {
+    let s = onShelf(900, 420); s.aperture = 0; s.at = V(0, 20, 0); s.from = V(0, 76, 640)
+    let oak = wood(0xa9693f, CGSize(width: 1200, height: 200), seed: 9)
+    s.add(Toy.node(SCNCylinder(radius: 47, height: 6), oak, at: V(0, 3, 0))); s.add(Toy.node(SCNTorus(ringRadius: 47, pipeRadius: 3), oak, at: V(0, 3, 0)))
+    s.add(Toy.node(SCNCylinder(radius: 43, height: 19), Toy.mat(0xd94f45, .knit, tile: CGSize(width: 20, height: 3), rim: 0.22), at: V(0, 15, 0)))
+    s.add(Toy.node(SCNTorus(ringRadius: 42, pipeRadius: 3.4), oak, at: V(0, 25.5, 0)))
+    // snow that has settled on the collar
+    for _ in 0..<130 { let a = s.g.unit() * .pi * 2, r = s.g.range(2.4, 4.6) * (0.7 + 0.5 * lumps(a * 1.6, 2)), n = Toy.sphere(r, Toy.mat(0xf4f7ff, .fluffy, rim: 0.1), at: V(sin(a) * (39.6 + s.g.range(-1.5, 1.5)), 27.4, cos(a) * (39.6 + s.g.range(-1.5, 1.5)))); n.scale = SCNVector3(1.5, 0.72, 1.5); s.add(n) }
+    write(s.cutout(900, 420, shots: 40, tall: 56), "globe-base")
+}
+go("globe-friend") {
+    let fw = 560, fh = 612, c = CGContext(data: nil, width: fw * 3, height: fh, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+    let s = onShelf(fw, fh); s.aperture = 0; s.from = V(0, 97, 640); s.at = V(0, 41, 0)
+    for i in 0..<3 {
+        let n = s.friend(.puff, V(0, 0, 0), turn: 0) { p in
+            p.yaw = 0.62; p.headYaw = 0.3; p.look = 1.5; p.lookY = 0.7; p.facing = 1; p.headPitch = 0.12; p.head = -0.05; p.armF = 0.75; p.armB = 0.3; p.blush = 0.8
+            if i == 1 { p.eyes = .sleep }
+            if i == 2 { p.mouth = .open; p.eyeSX = 1.08; p.eyeSY = 1.12; p.armF = 1.3; p.armB = 1.1; p.lookY = 1.2; p.headPitch = 0.2 }
+        }
+        c.draw(s.cutout(fw, fh, shots: 24, tall: 94), in: CGRect(x: i * fw, y: 0, width: fw, height: fh)); n.removeFromParentNode()
+    }
+    write(c.makeImage()!, "globe-friend")
 }
