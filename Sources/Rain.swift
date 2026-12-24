@@ -357,6 +357,7 @@ final class Rain {
 
     /// The pointer and the friends leave rings where they move through the water.
     private func wade(_ world: SnowScene, _ cast: [WetFriend]) {
+        guard level > 0.02 else { return }        // dry ground does not splash
         let c = world.cursor, y = c.y - world.floorBase
         if world.settings.cursorBreeze, y > 0, y < Rain.band, hypot(c.x - wake.x, c.y - wake.y) > 19 {
             let fast = min(1, abs(c.x - wake.x) / 60)

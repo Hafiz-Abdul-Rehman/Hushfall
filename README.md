@@ -87,7 +87,7 @@ Everything that falls rides on a small fluid simulation, so you can play with it
 
 ## Install
 
-1. Download `Hushfall-1.2.dmg` from [the latest release](https://github.com/Hafiz-Abdul-Rehman/Hushfall/releases/latest).
+1. Download the DMG from [the latest release](https://github.com/Hafiz-Abdul-Rehman/Hushfall/releases/latest).
 2. Open it and drag Hushfall to Applications.
 3. Open Hushfall. It lives in the menu bar, not in the Dock.
 
